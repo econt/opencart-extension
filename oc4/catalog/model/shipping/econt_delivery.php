@@ -300,9 +300,11 @@ class EcontDelivery extends \Opencart\System\Engine\Model {
      * Prepare order data for Econt API
      * 
      * @param int $orderId Order ID
+     * @param bool $unconfirmed Also an order without a status yet (Econt Pay creates the payment before the order
+     *                          gets its first status)
      * @return array|null Prepared order data or null on failure
      */
-    public function prepareOrder(int $orderId = 0): ?array {
+    public function prepareOrder(int $orderId = 0, bool $unconfirmed = false): ?array {
         if ($orderId <= 0 && isset($this->session->data['order_id'])) {
             $orderId = (int)$this->session->data['order_id'];
         }
@@ -320,7 +322,7 @@ class EcontDelivery extends \Opencart\System\Engine\Model {
             return null;
         }
 
-        if($orderData['order_status_id'] == 0) {
+        if ($orderData['order_status_id'] == 0 && !$unconfirmed) {
             return null;
         }
 
