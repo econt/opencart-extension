@@ -346,6 +346,46 @@ class EcontDelivery extends \Opencart\System\Engine\Controller {
     }
 
     /**
+     * Econt delivery in the order page of the admin (Sales → Orders → order), which goes through the API of the shop
+     * Event: catalog/controller/api/shipping_method/after
+     *
+     * OpenCart 4.1 checks the posted shipping method with empty(), so it refuses the Econt delivery: its tax class is
+     * 0 (the Econt price has no tax class). Without a shipping method the payment methods and the order save fail
+     * with "Shipping method required". The other checks are the same as in OpenCart.
+     *
+     * @param string $route
+     * @param array $args
+     * @param mixed $output
+     * @return void
+     */
+    public function afterApiShippingMethod(string &$route, array &$args, &$output): void {
+        $shippingMethod = $this->request->post['shipping_method'] ?? null;
+
+        if (!is_array($output) || empty($output['error']) || !is_array($shippingMethod)
+            || ($shippingMethod['code'] ?? '') !== 'econt_delivery.econt_delivery'
+            || trim((string)($shippingMethod['name'] ?? '')) === ''
+            || !is_numeric($shippingMethod['cost'] ?? null) || !is_numeric($shippingMethod['tax_class_id'] ?? null)
+            || !$this->cart->hasShipping()
+            || !isset($this->session->data['customer'], $this->session->data['shipping_address'])) {
+            return;
+        }
+
+        $cost = (float)$shippingMethod['cost'];
+        $taxClassId = (int)$shippingMethod['tax_class_id'];
+
+        $this->session->data['shipping_method'] = [
+            'name' => $shippingMethod['name'],
+            'code' => $shippingMethod['code'],
+            'cost' => $cost,
+            'tax_class_id' => $taxClassId,
+            'text' => $this->currency->format($this->tax->calculate($cost, $taxClassId, $this->config->get('config_tax')), $this->session->data['currency'])
+        ];
+
+        $this->load->language('api/shipping_method');
+        $output = ['success' => $this->language->get('text_success')];
+    }
+
+    /**
      * Send order to Econt API after order confirmation
      * Event: catalog/model/checkout/addHistory/after
      * 

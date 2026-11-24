@@ -129,6 +129,14 @@ class EcontDelivery extends \Opencart\System\Engine\Controller {
 			    'status'      => 1,
 			    'sort_order'  => 1
 		    ],
+		    [
+			    'code'        => 'econt_delivery_oc4',
+			    'description' => 'Econt Delivery - Accept the Econt delivery (tax class 0) in the order page of the admin',
+			    'trigger'     => 'catalog/controller/api/shipping_method/after',
+			    'action'      => 'extension/econt_delivery_oc4/shipping/econt_delivery.afterApiShippingMethod',
+			    'status'      => 1,
+			    'sort_order'  => 1
+		    ],
 		    // Admin events - Order management
 		    [
 			    'code'        => 'econt_delivery_oc4',
@@ -858,7 +866,8 @@ class EcontDelivery extends \Opencart\System\Engine\Controller {
         $html .= '    };';
         $html .= '    $(function($) {';
         $html .= '        var orderListTable = $(\'#form-order table\');';
-        $html .= '        orderListTable.find(\'thead tr td:last-child\').before(($(\'<td></td>\').text(\'' . $this->language->get('text_order_list_econt_shipping_column_label') . '\')));';
+        // The header cells are <th> in OpenCart 4.1 (<td> before), so the last cell of any kind
+        $html .= '        orderListTable.find(\'thead tr > :last-child\').before(($(\'<th></th>\').text(\'' . $this->language->get('text_order_list_econt_shipping_column_label') . '\')));';
         $html .= '        orderListTable.find(\'tbody tr\').each(function(rowIndex, row) {';
         $html .= '            var $row = $(row);';
         $html .= '            var orderId = $row.find(\'[name^="selected"]\').val();';
@@ -1086,8 +1095,32 @@ class EcontDelivery extends \Opencart\System\Engine\Controller {
     }
 
     /**
+     * The order weight in kg for the Econt form, from the products of the order cart (order_products: the weight with
+     * the quantity, the weight class and shipping of each product, see econt_delivery_order_form_script.twig).
+     * As cart->getWeight() in the checkout: only the products with shipping, in the weight class of the shop.
+     *
+     * @return float
+     */
+    private function getOrderWeight(): float {
+        $products = $this->request->post['order_products'] ?? null;
+
+        if (!is_array($products)) {
+            return 0.0;
+        }
+
+        $weight = 0.0;
+        foreach ($products as $product) {
+            if (is_array($product) && !empty($product['shipping'])) {
+                $weight += $this->weight->convert((float)($product['weight'] ?? 0), (int)($product['weight_class_id'] ?? 0), (int)$this->config->get('config_weight_class_id'));
+            }
+        }
+
+        return round($weight, 3);
+    }
+
+    /**
      * Get customer info parameters for iframe (Admin Order Form)
-     * 
+     *
      * @return void
      */
     public function getAdminCustomerInfoParams(): void {
@@ -1114,7 +1147,7 @@ class EcontDelivery extends \Opencart\System\Engine\Controller {
             }
 
             // Get order data from POST
-            $orderWeight = (float)($this->request->post['order_weight'] ?? 0);
+            $orderWeight = $this->getOrderWeight();
             $orderTotal = (float)($this->request->post['order_total'] ?? 0);
             $orderCurrency = $this->request->post['order_currency'] ?? $this->config->get('config_currency');
             
@@ -1252,9 +1285,9 @@ class EcontDelivery extends \Opencart\System\Engine\Controller {
             // Calculate shipping price
             $shippingPrice = (float)($customerInfo['shipping_price'] ?? 0);
             
-            // Adjust price based on payment method if provided
+            // Adjust price based on payment method if provided ('cod.cod' in the order page of OpenCart 4.0.2+)
             if (!empty($customerInfo['payment_method'])) {
-                $paymentCode = $customerInfo['payment_method'];
+                $paymentCode = explode('.', (string)$customerInfo['payment_method'])[0];
                 
                 switch ($paymentCode) {
                     case 'cod':
