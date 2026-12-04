@@ -32,8 +32,10 @@ class EcontPayment extends \Opencart\System\Engine\Model {
                 $address = $this->session->data['shipping_address'] ?? [];
             }
 
-            $this->load->model('localisation/geo_zone');
-            if (!$this->model_localisation_geo_zone->getGeoZone($geoZoneId, (int)($address['country_id'] ?? 0), (int)($address['zone_id'] ?? 0))) {
+            // The query of cod: the model localisation/geo_zone of the catalog exists only from OpenCart 4.1.0.0
+            $query = $this->db->query("SELECT * FROM `" . DB_PREFIX . "zone_to_geo_zone` WHERE `geo_zone_id` = '" . $geoZoneId . "' AND `country_id` = '" . (int)($address['country_id'] ?? 0) . "' AND (`zone_id` = '" . (int)($address['zone_id'] ?? 0) . "' OR `zone_id` = '0')");
+
+            if (!$query->num_rows) {
                 return [];
             }
         }
