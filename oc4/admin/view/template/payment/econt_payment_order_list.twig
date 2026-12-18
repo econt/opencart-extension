@@ -1,0 +1,22 @@
+<script type="text/javascript"><!--
+// Econt Pay column in the order list: "Yes"/"No" for the orders with Econt delivery (econt_payment.php).
+// In $() as the Econt waybill column of the delivery, whose script is before this one, so this column is after it.
+$(function () {
+    var orders = {{ orders }};
+    var texts = {{ texts }};
+    var $table = $('#form-order table');
+
+    $table.find('thead tr > :last-child').before($('<th class="text-center"></th>').text(texts.header));
+    $table.find('tbody tr').each(function () {
+        var $row = $(this);
+        var orderId = $row.find('input[name^="selected"]').val();
+        var $cell = $('<td class="text-center"></td>');
+
+        if (orderId && orders.hasOwnProperty(orderId)) {
+            $cell.text(orders[orderId] ? texts.yes : texts.no);
+        }
+
+        $row.find('td:last-child').before($cell);
+    });
+});
+//--></script>

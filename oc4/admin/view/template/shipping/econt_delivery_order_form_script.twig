@@ -85,16 +85,14 @@
         $loader.show();
         $iframe.hide();
         
-        console.log('Calculating order weight...');
+        console.log('Loading the order cart...');
         
-        // Calculate weight first, then gather order data and load iframe
-        calculateOrderWeight(function(calculatedWeight) {
-            console.log('Weight calculated:', calculatedWeight, 'kg');
-            
-            // Gather order data from form
+        // The products and totals of the order from OpenCart first, then gather order data and load iframe
+        loadOrderCart(function(cart) {
+            // Gather order data from form. The server converts the weights to kg (getAdminCustomerInfoParams).
             var orderData = {
-                order_weight: calculatedWeight,
-                order_total: calculateOrderTotal(),
+                order_products: cart.products,
+                order_total: cart.total,
                 order_currency: $('#input-currency').val() || 'EUR',
                 shipping_firstname: $('input[name="shipping_firstname"]').val() || '',
                 shipping_lastname: $('input[name="shipping_lastname"]').val() || '',
@@ -263,17 +261,9 @@
         });
     };
     
-    // Calculate order total from products
-    var calculateOrderTotal = function() {
-        var total = 0;
-        $('input[name^="product["][name$="][total]"]').each(function() {
-            total += parseFloat($(this).val()) || 0;
-        });
-        return total;
-    };
-    
-    // Calculate order weight from products (via AJAX)
-    var calculateOrderWeight = function(callback) {
+    // The products (weight with the quantity, weight class) and the order total from the cart of OpenCart (the same call
+    // as the cart of the order page). The total is without shipping, as in the checkout (getOrderTotal() in the model).
+    var loadOrderCart = function(callback) {
         $.ajax({
             url: 'index.php?route=sale/order.call&user_token=' + userToken + '&call=cart&store_id=' + $('#input-store').val() + '&language=' + $('#input-language').val() + '&currency=' + $('#input-currency').val(),
             type: 'post',
@@ -281,29 +271,29 @@
             dataType: 'json',
             contentType: 'application/x-www-form-urlencoded',
             success: function(json) {
-                var totalWeight = 0;
-                
-                // Calculate weight from products
-                if (json.products && json.products.length > 0) {
-                    for (var i = 0; i < json.products.length; i++) {
-                        var product = json.products[i];
-                        var weight = parseFloat(product.weight) || 0;
-                        var quantity = parseInt(product.quantity) || 1;
-                        totalWeight += (weight * quantity);
+                var cart = {products: [], total: 0};
+
+                $.each(json.products || [], function(i, product) {
+                    cart.products.push({
+                        weight: parseFloat(product.weight) || 0,
+                        weight_class_id: product.weight_class_id || 0,
+                        shipping: product.shipping ? 1 : 0
+                    });
+                });
+
+                $.each(json.totals || [], function(i, total) {
+                    if (total.code !== 'shipping' && total.code !== 'total') {
+                        cart.total += parseFloat(total.value) || 0;
                     }
-                }
-                
-                console.log('Calculated order weight:', totalWeight);
-                
-                if (callback && typeof callback === 'function') {
-                    callback(totalWeight);
-                }
+                });
+                cart.total = Math.round(cart.total * 100) / 100;
+
+                console.log('Order cart:', cart);
+                callback(cart);
             },
             error: function() {
-                console.error('Failed to calculate order weight');
-                if (callback && typeof callback === 'function') {
-                    callback(0);
-                }
+                console.error('Failed to load the order cart');
+                callback({products: [], total: 0});
             }
         });
     };

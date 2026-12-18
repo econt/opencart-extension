@@ -300,9 +300,11 @@ class EcontDelivery extends \Opencart\System\Engine\Model {
      * Prepare order data for Econt API
      * 
      * @param int $orderId Order ID
+     * @param bool $unconfirmed Also an order without a status yet (Econt Pay creates the payment before the order
+     *                          gets its first status)
      * @return array|null Prepared order data or null on failure
      */
-    public function prepareOrder(int $orderId = 0): ?array {
+    public function prepareOrder(int $orderId = 0, bool $unconfirmed = false): ?array {
         if ($orderId <= 0 && isset($this->session->data['order_id'])) {
             $orderId = (int)$this->session->data['order_id'];
         }
@@ -320,7 +322,7 @@ class EcontDelivery extends \Opencart\System\Engine\Model {
             return null;
         }
 
-        if($orderData['order_status_id'] == 0) {
+        if ($orderData['order_status_id'] == 0 && !$unconfirmed) {
             return null;
         }
 
@@ -369,7 +371,9 @@ class EcontDelivery extends \Opencart\System\Engine\Model {
         $orderProducts = $this->db->query("
             SELECT
                 op.*,
-                p.weight + COALESCE(SUM(IF(ov.weight_prefix = '-', -ov.weight, ov.weight)), 0) as weight
+                p.weight + COALESCE(SUM(IF(ov.weight_prefix = '-', -ov.weight, ov.weight)), 0) as weight,
+                p.weight_class_id,
+                p.shipping
             FROM {$dbp}order_product op
             JOIN {$dbp}product p ON p.product_id = op.product_id
             LEFT JOIN {$dbp}order_option oo ON oo.order_id = op.order_id AND oo.order_product_id = op.order_product_id
@@ -389,13 +393,17 @@ class EcontDelivery extends \Opencart\System\Engine\Model {
             foreach ($orderProducts->rows as $product) {
                 $itemPrice = (float)$product['total'] + ((float)$product['tax'] * (int)$product['quantity']);
 
+                // As cart->getWeight() in the checkout (the Econt form and getPrice): in the weight class of the shop
+                // (kg), only for the products with shipping. The weight of a product is in its own weight class (e.g. g).
+                $weight = $product['shipping'] ? $this->weight->convert((float)$product['weight'], (int)$product['weight_class_id'], (int)$this->config->get('config_weight_class_id')) : 0.0;
+
                 $order['items'][] = [
                     'name' => $product['name'],
                     'SKU' => $skus[$product['product_id']] ?? '',
                     'URL' => $this->url->link('product/product', 'product_id=' . $product['product_id'], true),
                     'count' => (int)$product['quantity'],
                     'totalPrice' => $itemPrice,
-                    'totalWeight' => (float)$product['weight'] * (int)$product['quantity']
+                    'totalWeight' => round($weight * (int)$product['quantity'], 3)
                 ];
                 
                 $productTotal += $itemPrice;
