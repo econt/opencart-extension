@@ -73,9 +73,11 @@ class ControllerExtensionShippingEcontDelivery extends Controller {
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/view/checkout/shipping_method/after', 'extension/shipping/econt_delivery/loadEcontScripts');
 
         /*OneStepCheckout*/
+        $this->model_setting_event->addEvent('econt_delivery', 'catalog/view/extension/quickcheckout/shipping_method/after', 'extension/shipping/econt_delivery/loadEcontScripts');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/quickcheckout/payment_method/validate/before', 'extension/shipping/econt_delivery/beforeCartSavePayment');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/quickcheckout/shipping_method/validate/before', 'extension/shipping/econt_delivery/beforeCartSaveShipping');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/quickcheckout/cart/before', 'extension/shipping/econt_delivery/updateShippingPrice');
+        $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/quickcheckout/confirm/after', 'extension/shipping/econt_delivery/afterCheckoutConfirm');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/payment/cod/confirm/before', 'extension/shipping/econt_delivery/afterCheckoutConfirm');
 	
         //Econt "one step" checkout

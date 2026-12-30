@@ -89,7 +89,7 @@ class ControllerExtensionPaymentEcontPayment extends Controller {
 		$this->language->load('checkout/checkout');
 		if(is_null($this->model_catalog_information)) $this->load->model('catalog/information');
 	    $information_info = $this->model_catalog_information->getInformation($this->config->get('config_checkout_id'));
-		$templateData['termsError'] = sprintf($this->language->get('error_agree'), $information_info['title']);
+		$templateData['termsError'] = sprintf($this->language->get('error_agree'), $information_info['title'] ?? 'Terms & Conditions');
 	    
 	    $this->language->load('extension/shipping/econt_delivery');
 		$templateData['shippingError'] = $this->language->get('err_missing_customer_info');
