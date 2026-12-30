@@ -315,7 +315,7 @@ class ControllerExtensionShippingEcontDelivery extends Controller
             $payment = str_replace('id="button-payment-method"', 'id="button-payment-method" style="display:none;"', $payment);
 
             // The payment button in an element of its own, so that it can be replaced when the payment or the address changes
-            if (!empty($params['payment'])) {
+            if (trim($params['payment'] ?? '') !== '') {
                 $html = str_replace($params['payment'], '<div id="econt-payment-html">' . $params['payment'] . '</div>', $html);
             }
 

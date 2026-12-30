@@ -63,10 +63,8 @@
 
                         $('div#collapse-checkout-confirm > div.panel-body > div.table-responsive').html($table.html());
 
-                        var $payment = $('#econt-payment-html', $tmp);
-                        if($payment.length) {
-                            $('#econt-payment-html').html($payment.html());
-                        }
+                        // Nothing in the response: the payment method has no button, so the one of the previous method goes too
+                        $('#econt-payment-html').html($('#econt-payment-html', $tmp).html() || '');
                     }
                 });
             };

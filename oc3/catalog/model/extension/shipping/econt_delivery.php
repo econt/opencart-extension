@@ -21,6 +21,9 @@ class ModelExtensionShippingEcontDelivery extends Model {
     private $oneStepCheckoutModuleEnabled = false;
     private $econtDeliveryOneStepCheckoutEnabled = false;
 
+    /** @var array prices from Econt asked in this request, by cache key (see withServerPrices()) */
+    private $requestPrices = array();
+
     public function getQuote($address) {
 
         $geoZoneId = intval($this->config->get('shipping_econt_delivery_geo_zone_id'));
@@ -455,7 +458,8 @@ class ModelExtensionShippingEcontDelivery extends Model {
      * (Econt blocks the Econt Pay amount with its own price anyway).
      *
      * The Econt form keeps its customer info id when the customer changes the address in it, so the address from the
-     * form is in the cache key too, and $fresh asks Econt even if the prices are in the cache.
+     * form is in the cache key too, and $fresh asks Econt even if the prices are in the cache (once per request: the
+     * one step mode checks the same data several times while it saves the order).
      *
      * When Econt does not allow cash on delivery (e.g. above the legal limit for cash payments), the price without it
      * is kept, shipping_price_cod and shipping_price_cod_e are null and shipment_error_cod has the reason from Econt:
@@ -477,7 +481,7 @@ class ModelExtensionShippingEcontDelivery extends Model {
 
         // One request to Econt per address and cart, not on every page of the checkout
         $cacheKey = md5(implode('|', [$customerInfoId, $this->addressKey($customerInfo), $orderTotal, $orderWeight, $currency]));
-        $prices = $fresh ? null : ($this->session->data['econt_delivery_server_prices'][$cacheKey] ?? null);
+        $prices = $this->requestPrices[$cacheKey] ?? ($fresh ? null : ($this->session->data['econt_delivery_server_prices'][$cacheKey] ?? null));
 
         if (!$prices) {
             $price = $this->getEcontPrice($customerInfoId, $orderTotal, $orderWeight, $currency, false);
@@ -497,6 +501,7 @@ class ModelExtensionShippingEcontDelivery extends Model {
 
             $prices = array('shipping_price' => $price, 'shipping_price_cod' => $priceCod, 'cod_error' => $priceCod === null ? $codError : '');
             $this->session->data['econt_delivery_server_prices'] = array($cacheKey => $prices);
+            $this->requestPrices[$cacheKey] = $prices;
         }
 
         $customerInfo['shipping_price'] = $prices['shipping_price'];
