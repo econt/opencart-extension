@@ -1,3 +1,5 @@
+{# No // comment right before a Twig tag: Twig 1 (OpenCart 3.0.0.0 - 3.0.3.3) with PHP 7.4 drops the new line before the
+   tag, so the code after it becomes a part of the comment #}
 <script>
 
     function wait(ms) {
@@ -5,8 +7,6 @@
     }
 
     (async function($){
-
-        // await wait(100);
 
         {% if econtDeliveryOneStepCheckoutEnabled %}
             var shippingInfo = null;
@@ -281,7 +281,6 @@
                 $econtRadio.trigger('click');
             }
         
-        // ???
         {% endif %}
 
         {% if isJournalOnePageCheckout %}
@@ -333,7 +332,6 @@
                         $frame = null;
                     {% endif %}
 
-                    // ???
                     {% set concatenated = deliveryMethodTxt ~ ' - ' %}
 
 
@@ -431,7 +429,6 @@
                                 $('div#collapse-checkout-confirm > div.panel-body > div.table-responsive').empty();
                                 $('div#collapse-checkout-confirm > div.panel-body > div.table-responsive').html($('div.table-responsive', $tmp).html());
 
-                                // Force maza theme to update the shipping method
                                 {% if is_maza_theme %}
                                     updateMazaThemeShippingMethod();
                                 {% endif %}
