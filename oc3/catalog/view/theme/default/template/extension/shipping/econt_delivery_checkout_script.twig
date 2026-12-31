@@ -1,3 +1,5 @@
+{# No // comment right before a Twig tag: Twig 1 (OpenCart 3.0.0.0 - 3.0.3.3) with PHP 7.4 drops the new line before the
+   tag, so the code after it becomes a part of the comment #}
 <script>
 
     function wait(ms) {
@@ -5,8 +7,6 @@
     }
 
     (async function($){
-
-        // await wait(100);
 
         {% if econtDeliveryOneStepCheckoutEnabled %}
             var shippingInfo = null;
@@ -33,8 +33,49 @@
                 productTable[0].style.marginTop = '60px';
             }
 
+            // Saves the order with the data from the Econt form and the chosen payment method, and shows its totals and
+            // its payment button
+            var saveOrder = function() {
+                $.ajax({
+                    url: '{{ constant("HTTPS_SERVER") }}index.php?route=extension/shipping/econt_delivery/beforeCartSaveShipping',
+                    type: 'POST',
+                    async: false,  // This makes it synchronous
+                    data: {
+                        customerInfo: shippingInfo,
+                        payment_method: $('input:radio[name=payment_method]:checked').val(),
+                        shipping_method: $('input:radio[name=shipping_method]:checked').val(),
+                    },
+                    dataType: 'text',
+                    success: function(response) {
+                        var $tmp = $('<div></div>');
+                        $tmp.html(response);
+                        var $table = $('div.table-responsive', $tmp);
+
+                        if(!$table.length) {
+                            // The data is refused, e.g. there is no connection to Econt
+                            shippingInfo = null;
+                            $hiddenTextArea.val('');
+                            try {
+                                alert(JSON.parse(response).error.warning);
+                            } catch(e) {}
+                            return;
+                        }
+
+                        $('div#collapse-checkout-confirm > div.panel-body > div.table-responsive').html($table.html());
+
+                        // Nothing in the response: the payment method has no button, so the one of the previous method goes too
+                        $('#econt-payment-html').html($('#econt-payment-html', $tmp).html() || '');
+                    }
+                });
+            };
+
             $('input:radio[name=payment_method]').change(
                 function(){
+                    if(shippingInfo) {
+                        saveOrder();
+                        return;
+                    }
+
                     $.ajax({
                         url: '{{ constant("HTTPS_SERVER") }}index.php?route=extension/shipping/econt_delivery/onChangePaymentMethod',
                         type: 'POST',
@@ -46,6 +87,10 @@
                         },
                         dataType: 'text',
                         success: function(response) {
+                            if($('#econt-payment-html').length) {
+                                $('#econt-payment-html').html(response);
+                                return;
+                            }
                             var $scripts = $('div.buttons + script')[0];
                             if($scripts) $scripts.remove();
                             var $buttons = $('div.buttons')[1];
@@ -88,7 +133,7 @@
                     userIsLogged = true;
                 {% endif %}
 
-                if (userIsLogged === false && useShippingCheckBox.checked === false) {
+                if (userIsLogged === false && useShippingCheckBox && useShippingCheckBox.checked === false) {
                     useShipping = true;
                 }
 
@@ -98,7 +143,6 @@
                     '#input-' + ( useShipping ? 'shipping' : 'payment' ) + '-country',
                     '#input-' + ( useShipping ? 'shipping' : 'payment' ) + '-address-1',
                     '#input-' + ( useShipping ? 'shipping' : 'payment' ) + '-city',
-                    '#input-' + ( useShipping ? 'shipping' : 'payment' ) + '-zone',
                     '#input-' + ( useShipping ? 'shipping' : 'payment' ) + '-postcode',
                     '#input-' + ( useShipping ? 'shipping' : 'payment' ) + '-company',
                     '#input-payment-telephone',
@@ -107,19 +151,7 @@
 
                 var getFields = function () {
                     fields.forEach( function( field ) {
-                        fieldsData[field] = $( field ).val()
-                        if (field.indexOf('-zone') > -1) {
-                            var select = $(field)[0].options;
-                            var selected = $( field ).val();
-                            var selectedText = '';
-                            for (var i = 0; i < select.length; i++) {
-                                if (select[i].value === selected) {
-                                    selectedText = select[i].text
-                                }
-                            }
-
-                            fieldsData[field] = selectedText;
-                        }
+                        fieldsData[field] = $( field ).val() || ''
                     });
                     return fieldsData;
                 }
@@ -151,7 +183,7 @@
                     ]
 
                     additional.forEach( entry => {
-                        dataArray.push(entry)
+                        dataArray.push([entry[0], encodeURIComponent(entry[1])])
                     });
 
                     return dataArray.map(param => param.join('=')).join('&');
@@ -184,10 +216,13 @@
                 })
 
                 $('#openEcontModal').on('click', function () {
-                    var preparedFields = getFields();
-                    var url = getUrl(preparedFields);
-
                     if(!$frame) {
+                        // The form opens with what the customer has typed so far. Without a typed city (e.g. a saved
+                        // address of a logged in customer) it opens with the address from the session.
+                        var preparedFields = getFields();
+                        var hasCity = preparedFields['#input-' + ( useShipping ? 'shipping' : 'payment' ) + '-city'] !== '';
+                        var url = hasCity ? getUrl(preparedFields) : customerInfoUrl;
+
                         $frame = $('<iframe id="econtDeliverFrame" src="' + url + '" width="{{ iframeWidth }}" height="{{ iframeHeight }}"></iframe>');
                         $("#econt_iframe_inner").append($frame);
                     }
@@ -216,16 +251,15 @@
 
             $econtRadio.after($econtLabelText);
 
+            {% if not oneStepCheckoutModuleEnabled %}
+            // In the quick checkout the form is loaded by its button, with the address that the customer has typed
             $econtRadio.click(function(){
                 if(!$frame) {
                     $frame = $('<iframe id="econtDeliverFrame" src="{{ frameURL }}" width="{{ iframeWidth }}" height="{{ iframeHeight }}"></iframe>');
-                    {% if oneStepCheckoutModuleEnabled %}
-                        $("#econt_iframe_inner").append($frame);
-                    {% else %}
-                        $econtRadio.parent().parent().append($frame);
-                    {% endif %}
+                    $econtRadio.parent().parent().append($frame);
                 }
             });
+            {% endif %}
             $('input:radio[name=shipping_method]').change(function(){
                 if(!$econtRadio.is(':checked')) {
                     {% if not oneStepCheckoutModuleEnabled %}
@@ -247,7 +281,6 @@
                 $econtRadio.trigger('click');
             }
         
-        // ???
         {% endif %}
 
         {% if isJournalOnePageCheckout %}
@@ -299,7 +332,6 @@
                         $frame = null;
                     {% endif %}
 
-                    // ???
                     {% set concatenated = deliveryMethodTxt ~ ' - ' %}
 
 
@@ -318,10 +350,21 @@
                     $hiddenTextArea.val(JSON.stringify(e.originalEvent.data));
 
                     {% if oneStepCheckoutModuleEnabled %}
-                        var date = new Date();
-                        date.setTime(date.getTime() + (5 * 60 * 1000));
-                        document.cookie = "econt_delivery_temporary_shipping_price=" + JSON.stringify(e.originalEvent.data) + "; expires=" + date;
-                        loadCart();
+                        // The cart takes the shipping price from the session. Synchronous: OpenCart does not lock the session,
+                        // so a parallel request of the checkout would lose its data.
+                        $.ajax({
+                            url: '{{ constant("HTTPS_SERVER") }}index.php?route=extension/shipping/econt_delivery/beforeCartSaveShipping',
+                            type: 'POST',
+                            async: false,
+                            data: {
+                                econt_delivery_shipping_info: $hiddenTextArea.val(),
+                                shipping_method: 'econt_delivery.econt_delivery'
+                            },
+                            dataType: 'text',
+                            complete: function() {
+                                loadCart();
+                            }
+                        });
 
                         var label = $('label[for="econt_delivery.econt_delivery"]').last();
                         label.empty().append(labelTxt);
@@ -356,7 +399,19 @@
                         $econtLabelText.text(labelTxt);
                     {% endif %}
 
-                    {% if econtDeliveryOneStepCheckoutEnabled or is_journal_theme or is_maza_theme %}
+                    {% if econtDeliveryOneStepCheckoutEnabled %}
+                        saveOrder();
+
+                        {% if is_maza_theme %}
+                            updateMazaThemeShippingMethod();
+                        {% endif %}
+
+                        {% if isJournalOnePageCheckout %}
+                            setTimeout(() => {
+                                _QuickCheckout.save();
+                            }, 200);
+                        {% endif %}
+                    {% elseif is_journal_theme or is_maza_theme %}
 
                         $.ajax({
                             url: '{{ constant("HTTPS_SERVER") }}index.php?route=extension/shipping/econt_delivery/beforeCartSaveShipping',
@@ -374,7 +429,6 @@
                                 $('div#collapse-checkout-confirm > div.panel-body > div.table-responsive').empty();
                                 $('div#collapse-checkout-confirm > div.panel-body > div.table-responsive').html($('div.table-responsive', $tmp).html());
 
-                                // Force maza theme to update the shipping method
                                 {% if is_maza_theme %}
                                     updateMazaThemeShippingMethod();
                                 {% endif %}

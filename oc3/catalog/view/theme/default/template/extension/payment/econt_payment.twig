@@ -10,7 +10,7 @@
     </div>
     <script>
         $('#button-confirm-econt-payment').on('click', function() {
-            if(!$('input:checkbox[name=agree]')[0].checked){
+            if($('input:checkbox[name=agree]').is(':not(:checked)')){
                 alert('{{ termsError }}');
                 return;
             }

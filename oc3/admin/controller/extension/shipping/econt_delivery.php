@@ -34,6 +34,7 @@ class ControllerExtensionShippingEcontDelivery extends Controller {
 
     public function install() {
         $this->load->model('setting/event');
+        $this->deleteCompiledTemplates();
 
         $this->db->query(sprintf("
             CREATE TABLE IF NOT EXISTS `%s`.`%secont_delivery_customer_info` (
@@ -73,9 +74,11 @@ class ControllerExtensionShippingEcontDelivery extends Controller {
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/view/checkout/shipping_method/after', 'extension/shipping/econt_delivery/loadEcontScripts');
 
         /*OneStepCheckout*/
+        $this->model_setting_event->addEvent('econt_delivery', 'catalog/view/extension/quickcheckout/shipping_method/after', 'extension/shipping/econt_delivery/loadEcontScripts');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/quickcheckout/payment_method/validate/before', 'extension/shipping/econt_delivery/beforeCartSavePayment');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/quickcheckout/shipping_method/validate/before', 'extension/shipping/econt_delivery/beforeCartSaveShipping');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/quickcheckout/cart/before', 'extension/shipping/econt_delivery/updateShippingPrice');
+        $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/quickcheckout/confirm/after', 'extension/shipping/econt_delivery/afterCheckoutConfirm');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/payment/cod/confirm/before', 'extension/shipping/econt_delivery/afterCheckoutConfirm');
 	
         //Econt "one step" checkout
@@ -114,6 +117,18 @@ class ControllerExtensionShippingEcontDelivery extends Controller {
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/controller/extension/maza/checkout/save/before', 'extension/shipping/econt_delivery/beforeCartSaveShipping');
         $this->model_setting_event->addEvent('econt_delivery', 'catalog/view/extension/maza/checkout/shipping_method/after', 'extension/shipping/econt_delivery/loadEcontScripts');
 
+    }
+
+    /**
+     * OpenCart 3.0.0.0 - 3.0.3.3 does not compile a template again when its file changes, so after an upgrade the shop
+     * would go on with the templates of the previous version of the module
+     */
+    private function deleteCompiledTemplates() {
+        foreach (glob(DIR_CACHE . '*/*.php') ?: array() as $file) {
+            if (is_file($file) && preg_match('#/econt_(delivery|payment)\w*\.twig \*/#', (string)file_get_contents($file, false, null, 0, 500))) {
+                @unlink($file);
+            }
+        }
     }
 
     public function uninstall() {

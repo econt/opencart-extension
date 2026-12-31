@@ -314,6 +314,11 @@ class ControllerExtensionShippingEcontDelivery extends Controller
             $payment = $this->response->getOutput();
             $payment = str_replace('id="button-payment-method"', 'id="button-payment-method" style="display:none;"', $payment);
 
+            // The payment button in an element of its own, so that it can be replaced when the payment or the address changes
+            if (trim($params['payment'] ?? '') !== '') {
+                $html = str_replace($params['payment'], '<div id="econt-payment-html">' . $params['payment'] . '</div>', $html);
+            }
+
             $html = $payment . $html;
             $html = $this->fixCOD($html);
         }
@@ -347,9 +352,12 @@ class ControllerExtensionShippingEcontDelivery extends Controller
         $this->load->model('extension/shipping/econt_delivery');
         $shippingPrice = $this->model_extension_shipping_econt_delivery->calculateShippingPrice();
 
-        if ($shippingPrice !== null) {
-            $this->session->data['shipping_method']['cost'] = $shippingPrice;
+        // No payment method in the session yet: the price without cash on delivery
+        if ($shippingPrice === null) {
+            $shippingPrice = $this->model_extension_shipping_econt_delivery->getShippingPriceForPayment($this->session->data['econt_delivery']['customer_info'], '');
         }
+
+        $this->session->data['shipping_method']['cost'] = $shippingPrice;
     }
 
     public function onChangePaymentMethod()
@@ -379,7 +387,7 @@ class ControllerExtensionShippingEcontDelivery extends Controller
     public function fixCOD($html)
     {
 
-        if (strpos($html, "url: 'index.php?route=extension/payment/cod/confirm'") !== false) {
+        if (strpos($html, "$('#button-confirm').on('click', function() {") !== false) {
 
             $this->language->load('checkout/checkout');
 
@@ -395,7 +403,8 @@ class ControllerExtensionShippingEcontDelivery extends Controller
 
             $html = str_replace("$('#button-confirm').on('click', function() {", "
 				$('#button-confirm').on('click', function() {
-					if(!$('input:checkbox[name=agree]')[0].checked){
+					// Without a page with terms in the settings of the shop there is no checkbox
+					if($('input:checkbox[name=agree]').is(':not(:checked)')){
 						alert('$errorMsg');
 						return;
 					}
@@ -432,11 +441,32 @@ class ControllerExtensionShippingEcontDelivery extends Controller
             $this->session->data['econt_delivery']['customer_info'] = $this->checkCustomerInfo($customerInfo);
 
             if (!$this->session->data['econt_delivery']['customer_info']) {
+                if ($settings['shipping_econt_delivery_checkout_mode'] == 'onestep') {
+                    // As when the page is opened. Cash on delivery checks the Econt data before the order is confirmed.
+                    $this->session->data['payment_method'] = ['code' => 'cod', 'title' => 'Cash on delivery'];
+                }
+
                 $this->load->language('extension/shipping/econt_delivery');
                 $this->response->addHeader('Content-Type: application/json');
                 $this->response->setOutput(json_encode(array('error' => array('warning' => $this->language->get('err_missing_customer_info')))));
                 return false;
             }
+
+            // OpenCart loads the steps after a registration with parallel requests and does not lock the session, so the
+            // list of shipping methods may be lost and the step would be refused with "Shipping method required!"
+            if (!isset($this->session->data['shipping_methods']['econt_delivery']) && isset($this->session->data['shipping_address'])) {
+                $quote = $this->model_extension_shipping_econt_delivery->getQuote($this->session->data['shipping_address']);
+
+                if ($quote) {
+                    $this->session->data['shipping_methods']['econt_delivery'] = [
+                        'title' => $quote['title'],
+                        'quote' => $quote['quote'],
+                        'sort_order' => $quote['sort_order'],
+                        'error' => $quote['error']
+                    ];
+                }
+            }
+
             $econt_customer_name = $this->session->data['econt_delivery']['customer_info']['name'];
             $econt_customer_name_exploaded = explode(' ', $econt_customer_name, 2);
             $this->session->data['shipping_address']['firstname'] = $econt_customer_name_exploaded[0] ?? $this->session->data['shipping_address']['firstname'];
@@ -460,6 +490,13 @@ class ControllerExtensionShippingEcontDelivery extends Controller
             if ($settings['shipping_econt_delivery_checkout_mode'] == 'onestep') {
 
                 $this->session->data['payment_address'] = $this->session->data['shipping_address'];
+
+                // The order is saved with the chosen payment method
+                $paymentCode = $this->request->request['payment_method'] ?? '';
+                if (is_string($paymentCode) && isset($this->session->data['payment_methods'][$paymentCode])) {
+                    $this->session->data['payment_method'] = $this->session->data['payment_methods'][$paymentCode];
+                }
+
                 $this->beforeCartSavePayment();
                 $this->updateShippingPrice([]);
 
